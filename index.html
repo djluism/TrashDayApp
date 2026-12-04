@@ -803,3 +803,214 @@ VERSION: v1.0 (Initial Antigravity baseline)
           URL.revokeObjectURL(url);
         }, 5000);
       }
+      function populatePickupSelect() {
+        PICKUP_DATES.forEach(function (ymd) {
+          const d = parseLocalDate(ymd);
+          const isTuesday = d.getDay() === 2;
+          const option = document.createElement('option');
+          option.value = ymd;
+          option.textContent = fmtShortOption.format(d) + (isTuesday ? ' (Holiday shift)' : '');
+          els.testPickupSelect.appendChild(option);
+        });
+      }
+
+      function syncPresetSelection(activeYMD) {
+        const liveYMD = toYMD(getLiveToday());
+        const liveNextYMD = PICKUP_DATES.find(function (d) { return d >= liveYMD; }) || PICKUP_DATES[0];
+        const tomorrowTargetYMD = toYMD(addDaysLocal(parseLocalDate(liveNextYMD), -1));
+
+        els.presetButtons.forEach(function (btn) {
+          const preset = btn.getAttribute('data-preset');
+          let matches = false;
+          if (simulatedYMD) {
+            if (preset === 'next-pickup') matches = activeYMD === liveNextYMD;
+            else if (preset === 'tomorrow') matches = activeYMD === tomorrowTargetYMD;
+            else if (preset === 'tue-holiday') matches = activeYMD === '2027-01-19';
+            else if (preset === 'after-2027') matches = activeYMD === '2027-12-21';
+          }
+          btn.classList.toggle('is-selected', matches);
+        });
+      }
+
+      function render() {
+        const liveToday = getLiveToday();
+        lastRenderedLiveYMD = toYMD(liveToday);
+
+        const isSimulated = Boolean(simulatedYMD);
+        const activeDate = isSimulated ? parseLocalDate(simulatedYMD) : liveToday;
+        const activeYMD = toYMD(activeDate);
+
+        // Top / Main section: Today's date
+        els.todayWeekday.textContent = fmtWeekday.format(activeDate);
+        els.todayMonthDay.textContent = fmtMonthDay.format(activeDate);
+        els.todayYear.textContent = fmtYear.format(activeDate);
+
+        els.simulatedHint.hidden = !isSimulated;
+        els.quickResetBtn.hidden = !isSimulated;
+        els.alertsBtn.hidden = isSimulated;
+        els.testModeBtn.classList.toggle('is-active', isSimulated);
+        els.testDateInput.value = activeYMD;
+        els.testPickupSelect.value = PICKUP_DATES.includes(activeYMD) ? activeYMD : '';
+        syncPresetSelection(activeYMD);
+
+        // Bottom section: Next pickup lookup
+        const nextYMD = PICKUP_DATES.find(function (d) { return d >= activeYMD; }) || null;
+
+        els.pickupCard.classList.remove('is-pickup-day', 'is-tomorrow');
+
+        if (!nextYMD) {
+          // After Dec 20, 2027
+          els.pickupLabel.textContent = 'NEXT PICKUP';
+          els.pickupDate.textContent = 'Update schedule for 2028';
+          els.pickupNote.textContent = 'The 2027 pickup schedule ended on December 20, 2027. Update the dates for 2028.';
+          els.pickupNote.hidden = false;
+          els.pickupCountdown.textContent = '';
+          els.pickupCountdown.hidden = true;
+          els.themeColorMeta.setAttribute('content', '#0A0D0C');
+          return;
+        }
+
+        const nextDate = parseLocalDate(nextYMD);
+        const daysAway = diffCalendarDays(activeDate, nextDate);
+        const isTuesdayHolidayShift = nextDate.getDay() === 2;
+
+        els.pickupDate.textContent = fmtFullDate.format(nextDate);
+        els.pickupCountdown.hidden = false;
+
+        if (daysAway === 0) {
+          els.pickupCard.classList.add('is-pickup-day');
+          els.pickupLabel.textContent = 'PICKUP DAY \u2014 TODAY!';
+          els.pickupCountdown.textContent = 'TODAY!';
+          els.themeColorMeta.setAttribute('content', '#22C55E');
+          if (isTuesdayHolidayShift) {
+            els.pickupNote.textContent = 'Holiday shift (Tuesday pickup)';
+            els.pickupNote.hidden = false;
+          } else {
+            els.pickupNote.textContent = '';
+            els.pickupNote.hidden = true;
+          }
+        } else if (daysAway === 1) {
+          els.pickupCard.classList.add('is-tomorrow');
+          els.pickupLabel.textContent = 'NEXT PICKUP';
+          els.pickupCountdown.textContent = 'Tomorrow';
+          els.pickupNote.textContent = isTuesdayHolidayShift
+            ? 'Put cart out tonight \u2022 Holiday shift (Tuesday pickup)'
+            : 'Put cart out tonight';
+          els.pickupNote.hidden = false;
+          els.themeColorMeta.setAttribute('content', '#0A0D0C');
+        } else {
+          els.pickupLabel.textContent = 'NEXT PICKUP';
+          els.pickupCountdown.textContent = 'In ' + daysAway + ' days';
+          els.themeColorMeta.setAttribute('content', '#0A0D0C');
+          if (isTuesdayHolidayShift) {
+            els.pickupNote.textContent = 'Holiday shift (Tuesday pickup)';
+            els.pickupNote.hidden = false;
+          } else {
+            els.pickupNote.textContent = '';
+            els.pickupNote.hidden = true;
+          }
+        }
+      }
+
+      function setSimulatedDate(ymd) {
+        if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return;
+        simulatedYMD = ymd;
+        render();
+      }
+
+      function resetToLiveToday() {
+        simulatedYMD = null;
+        render();
+      }
+
+      function openTestSheet() {
+        els.testOverlay.hidden = false;
+        els.testDateInput.focus();
+      }
+
+      function closeTestSheet() {
+        els.testOverlay.hidden = true;
+        els.testModeBtn.focus();
+      }
+
+      // Event listeners
+      els.alertsBtn.addEventListener('click', downloadCalendarReminders);
+      els.testModeBtn.addEventListener('click', openTestSheet);
+      els.closeTestBtn.addEventListener('click', closeTestSheet);
+      els.quickResetBtn.addEventListener('click', resetToLiveToday);
+
+      els.resetLiveBtn.addEventListener('click', function () {
+        resetToLiveToday();
+        closeTestSheet();
+      });
+
+      els.testOverlay.addEventListener('click', function (event) {
+        if (event.target === els.testOverlay) {
+          closeTestSheet();
+        }
+      });
+
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && !els.testOverlay.hidden) {
+          closeTestSheet();
+        }
+      });
+
+      els.testDateInput.addEventListener('input', function () {
+        if (els.testDateInput.value) {
+          setSimulatedDate(els.testDateInput.value);
+        }
+      });
+
+      els.testDateInput.addEventListener('change', function () {
+        if (els.testDateInput.value) {
+          setSimulatedDate(els.testDateInput.value);
+        }
+      });
+
+      els.testPickupSelect.addEventListener('change', function () {
+        if (els.testPickupSelect.value) {
+          setSimulatedDate(els.testPickupSelect.value);
+        }
+      });
+
+      els.presetButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const preset = btn.getAttribute('data-preset');
+          const liveYMD = toYMD(getLiveToday());
+          const liveNextYMD = PICKUP_DATES.find(function (d) { return d >= liveYMD; }) || PICKUP_DATES[0];
+
+          if (preset === 'next-pickup') {
+            setSimulatedDate(liveNextYMD);
+          } else if (preset === 'tomorrow') {
+            setSimulatedDate(toYMD(addDaysLocal(parseLocalDate(liveNextYMD), -1)));
+          } else if (preset === 'tue-holiday') {
+            setSimulatedDate('2027-01-19');
+          } else if (preset === 'after-2027') {
+            setSimulatedDate('2027-12-21');
+          }
+        });
+      });
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && !simulatedYMD) {
+          render();
+        }
+      });
+
+      window.setInterval(function () {
+        if (!simulatedYMD) {
+          const currentLiveYMD = toYMD(getLiveToday());
+          if (currentLiveYMD !== lastRenderedLiveYMD) {
+            render();
+          }
+        }
+      }, 60000);
+
+      setupPwaManifest();
+      populatePickupSelect();
+      render();
+    })();
+  </script>
+</body>
+</html>
