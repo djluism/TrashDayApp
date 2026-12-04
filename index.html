@@ -1,0 +1,978 @@
+<!--
+==========================================
+FILE: index.html
+VERSION: v1.2 (Static 2027-pickup-reminders.ics direct link & script completion)
+
+- Replaced dynamic JS Blob download with a direct link to static 2027-pickup-reminders.ics for reliable iOS Safari Calendar import
+- Preserved assets/icon.png links, amber "Put cart out tonight" banner, and Test Mode functionality
+==========================================
+VERSION: v1.1 (Static assets/icon.png, night-before banner, and one-tap .ics iPhone reminders)
+
+- Replaced dynamic canvas apple-touch-icon with static assets/icon.png for reliable iOS Home Screen icons
+- Added "Put cart out tonight" night-before reminder banner when pickup is tomorrow
+- Added one-tap "Alerts" button in the top bar to download a 2027 .ics file with 7:00 PM night-before Apple Calendar notifications
+==========================================
+VERSION: v1.0 (Initial Antigravity baseline)
+
+- Full-viewport 100dvh dark-mode 2027 pickup tracker with local-timezone math, blinking pickup-day alert, and Test Mode overlay
+==========================================
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Pickup Day">
+  <meta name="theme-color" content="#0A0D0C" id="theme-color-meta">
+  <title>2027 Pickup Day</title>
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon.png">
+  <link rel="manifest" id="app-manifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+  <style>
+    :root {
+      --bg-canvas: #0A0D0C;
+      --bg-surface: #131917;
+      --bg-surface-elevated: #1B2420;
+      --border-subtle: rgba(255, 255, 255, 0.10);
+      --border-strong: rgba(255, 255, 255, 0.20);
+      --text-primary: #F4F7F5;
+      --text-secondary: #9CA8A2;
+      --text-muted: #8B9A93;
+      --accent-emerald: #34D399;
+      --accent-amber: #FBBF24;
+      --alert-bg-a: #22C55E;
+      --alert-bg-b: #86EFAC;
+      --alert-ink: #05120A;
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100dvh;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      overscroll-behavior: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button,
+    input,
+    select {
+      font-family: inherit;
+      font-variant-numeric: inherit;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100dvh;
+      width: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+      padding:
+        max(16px, env(safe-area-inset-top))
+        max(20px, env(safe-area-inset-right))
+        max(20px, env(safe-area-inset-bottom))
+        max(20px, env(safe-area-inset-left));
+      gap: clamp(12px, 2.2dvh, 24px);
+    }
+
+    /* Top utility bar */
+    .top-bar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 40px;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 auto;
+      color: var(--accent-emerald);
+    }
+
+    .brand-title {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      letter-spacing: -0.01em;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .btn-subtle {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      background-color: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      min-height: 36px;
+      padding: 6px 11px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition:
+        background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .btn-subtle:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-subtle:active {
+      transform: scale(0.97);
+    }
+
+    .btn-subtle:focus-visible,
+    .btn-primary:focus-visible,
+    .preset-btn:focus-visible,
+    .field-control:focus-visible,
+    .btn-done:focus-visible {
+      outline: 2px solid var(--accent-emerald);
+      outline-offset: 2px;
+    }
+
+    .btn-subtle.is-active {
+      border-color: rgba(251, 191, 36, 0.65);
+      color: var(--accent-amber);
+      background-color: rgba(251, 191, 36, 0.10);
+    }
+
+    .btn-reset-quick {
+      border-color: rgba(251, 191, 36, 0.45);
+      color: var(--accent-amber);
+      background-color: rgba(251, 191, 36, 0.08);
+    }
+
+    .btn-subtle[hidden] {
+      display: none;
+    }
+
+    /* Top / Main Section: Today's Date */
+    .today-section {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: clamp(4px, 1dvh, 10px);
+      min-height: 0;
+      padding: clamp(4px, 1dvh, 12px) 2px;
+    }
+
+    .today-weekday {
+      margin: 0;
+      font-size: clamp(1.45rem, 5.8vw, 2.25rem);
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: var(--text-secondary);
+    }
+
+    .today-month-day {
+      margin: 0;
+      font-size: clamp(2.75rem, 11.5vw, 4.5rem);
+      font-weight: 800;
+      line-height: 1.0;
+      letter-spacing: -0.035em;
+      color: var(--text-primary);
+      overflow-wrap: break-word;
+    }
+
+    .today-year {
+      margin: 0;
+      font-size: clamp(1.25rem, 4.5vw, 1.75rem);
+      font-weight: 600;
+      line-height: 1.2;
+      color: var(--text-muted);
+    }
+
+    .simulated-hint {
+      margin: clamp(4px, 1dvh, 8px) 0 0;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--accent-amber);
+      line-height: 1.3;
+    }
+
+    .simulated-hint[hidden] {
+      display: none;
+    }
+
+    /* Bottom Section: Next Pickup Card */
+    .pickup-card {
+      flex: 0 0 auto;
+      border-radius: 24px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      padding: clamp(20px, 3.6dvh, 34px) clamp(20px, 5vw, 28px);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(8px, 1.6dvh, 14px);
+      transition:
+        background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .pickup-card.is-tomorrow {
+      border-color: rgba(251, 191, 36, 0.55);
+      box-shadow: 0 0 28px rgba(251, 191, 36, 0.14);
+    }
+
+    .pickup-label {
+      margin: 0;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-emerald);
+    }
+
+    .pickup-card.is-tomorrow .pickup-label {
+      color: var(--accent-amber);
+    }
+
+    .pickup-date {
+      margin: 0;
+      font-size: clamp(1.45rem, 5.6vw, 2.125rem);
+      font-weight: 700;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .pickup-note {
+      margin: 0;
+      font-size: 0.9375rem;
+      font-weight: 500;
+      line-height: 1.4;
+      color: var(--text-secondary);
+    }
+
+    .pickup-card.is-tomorrow .pickup-note {
+      color: var(--accent-amber);
+      font-weight: 600;
+    }
+
+    .pickup-note[hidden] {
+      display: none;
+    }
+
+    .pickup-countdown {
+      margin: clamp(2px, 0.5dvh, 6px) 0 0;
+      font-size: clamp(1.75rem, 6.8vw, 2.5rem);
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: -0.025em;
+      color: var(--accent-emerald);
+    }
+
+    .pickup-countdown[hidden] {
+      display: none;
+    }
+
+    .pickup-card.is-tomorrow .pickup-countdown {
+      color: var(--accent-amber);
+    }
+
+    /* Blinking / Pulsing Alert State on Pickup Day */
+    @keyframes pickupPulse {
+      0%,
+      100% {
+        background-color: var(--alert-bg-a);
+        border-color: #4ADE80;
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55);
+      }
+      50% {
+        background-color: var(--alert-bg-b);
+        border-color: #ECFDF5;
+        box-shadow: 0 0 42px 8px rgba(134, 239, 172, 0.55);
+      }
+    }
+
+    .pickup-card.is-pickup-day {
+      background-color: var(--alert-bg-a);
+      border: 2px solid #4ADE80;
+      animation: pickupPulse 1.1s ease-in-out infinite;
+    }
+
+    .pickup-card.is-pickup-day .pickup-label {
+      font-size: clamp(1.125rem, 4.2vw, 1.375rem);
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: var(--alert-ink);
+    }
+
+    .pickup-card.is-pickup-day .pickup-date {
+      color: var(--alert-ink);
+    }
+
+    .pickup-card.is-pickup-day .pickup-note {
+      color: rgba(5, 18, 10, 0.80);
+      font-weight: 600;
+    }
+
+    .pickup-card.is-pickup-day .pickup-countdown {
+      color: var(--alert-ink);
+    }
+
+    /* Test Mode Overlay Sheet */
+    .test-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      background-color: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      padding: 16px 0 0;
+    }
+
+    .test-overlay[hidden] {
+      display: none;
+    }
+
+    .test-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      background-color: var(--bg-surface-elevated);
+      border-top: 1px solid var(--border-strong);
+      border-left: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+      border-radius: 24px 24px 0 0;
+      padding:
+        20px
+        max(20px, env(safe-area-inset-right))
+        max(22px, env(safe-area-inset-bottom))
+        max(20px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.55);
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .sheet-title {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.015em;
+    }
+
+    .btn-done {
+      appearance: none;
+      background-color: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      min-height: 36px;
+      padding: 6px 14px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition:
+        background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .btn-done:hover {
+      background-color: rgba(255, 255, 255, 0.14);
+      border-color: var(--border-strong);
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-label {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .field-control {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-size: 1rem;
+      font-weight: 500;
+      color-scheme: dark;
+      transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .field-control:hover {
+      border-color: rgba(255, 255, 255, 0.34);
+    }
+
+    .preset-segment {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+    }
+
+    .preset-btn {
+      appearance: none;
+      background-color: transparent;
+      color: var(--text-secondary);
+      border: none;
+      border-right: 1px solid var(--border-subtle);
+      min-height: 42px;
+      padding: 8px 4px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition:
+        background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .preset-btn:last-child {
+      border-right: none;
+    }
+
+    .preset-btn:hover {
+      background-color: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+    }
+
+    .preset-btn.is-selected {
+      background-color: rgba(52, 211, 153, 0.16);
+      color: var(--accent-emerald);
+    }
+
+    .btn-primary {
+      appearance: none;
+      width: 100%;
+      min-height: 46px;
+      border: none;
+      border-radius: 14px;
+      background-color: var(--accent-emerald);
+      color: var(--alert-ink);
+      font-size: 0.9375rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition:
+        opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .btn-primary:hover {
+      opacity: 0.92;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.985);
+    }
+
+    /* Compact mobile heights (e.g. iPhone SE 375x667) */
+    @media (max-height: 690px) {
+      .app-shell {
+        gap: 10px;
+      }
+
+      .today-month-day {
+        font-size: clamp(2.4rem, 10vw, 3.6rem);
+      }
+
+      .pickup-card {
+        padding: 18px 20px;
+        gap: 8px;
+      }
+    }
+
+    /* Desktop centering polish */
+    @media (min-width: 640px) {
+      .app-shell {
+        padding-top: 28px;
+        padding-bottom: 32px;
+      }
+
+      .test-overlay {
+        align-items: center;
+        padding: 24px;
+      }
+
+      .test-sheet {
+        border-radius: 24px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pickup-card.is-pickup-day {
+        animation: none;
+        background-color: var(--alert-bg-a);
+        border-color: #86EFAC;
+        box-shadow: 0 0 28px 2px rgba(34, 197, 94, 0.45);
+      }
+
+      .btn-subtle,
+      .btn-done,
+      .btn-primary,
+      .preset-btn,
+      .pickup-card,
+      .field-control {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1.1 12.1A2 2 0 0 0 9.09 21h5.82a2 2 0 0 0 1.99-1.9L18 7M10 11v6M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand-title">2027 Pickup</span>
+      </div>
+
+      <div class="top-actions">
+        <a class="btn-subtle" id="alerts-btn" href="2027-pickup-reminders.ics" title="Add 2027 night-before alerts to iPhone Calendar">Alerts</a>
+        <button type="button" class="btn-subtle btn-reset-quick" id="quick-reset-btn" hidden>Reset</button>
+        <button type="button" class="btn-subtle" id="test-mode-btn" aria-haspopup="dialog" aria-controls="test-overlay">Test Mode</button>
+      </div>
+    </header>
+
+    <section class="today-section" aria-label="Today's date" aria-live="polite">
+      <p class="today-weekday" id="today-weekday"></p>
+      <h1 class="today-month-day" id="today-month-day"></h1>
+      <p class="today-year" id="today-year"></p>
+      <p class="simulated-hint" id="simulated-hint" hidden>Simulated date active</p>
+    </section>
+
+    <section class="pickup-card" id="pickup-card" aria-live="polite">
+      <h2 class="pickup-label" id="pickup-label">NEXT PICKUP</h2>
+      <p class="pickup-date" id="pickup-date"></p>
+      <p class="pickup-note" id="pickup-note" hidden></p>
+      <p class="pickup-countdown" id="pickup-countdown"></p>
+    </section>
+  </main>
+
+  <div class="test-overlay" id="test-overlay" role="dialog" aria-modal="true" aria-labelledby="test-sheet-title" hidden>
+    <div class="test-sheet" id="test-sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title" id="test-sheet-title">Test Mode</h2>
+        <button type="button" class="btn-done" id="close-test-btn">Done</button>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="test-date-input">Pick any date</label>
+        <input class="field-control" type="date" id="test-date-input">
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="test-pickup-select">Jump to a 2027 pickup day</label>
+        <select class="field-control" id="test-pickup-select">
+          <option value="">Select a 2027 pickup date...</option>
+        </select>
+      </div>
+
+      <div class="field-group">
+        <span class="field-label">Quick scenarios</span>
+        <div class="preset-segment" role="group" aria-label="Quick scenarios">
+          <button type="button" class="preset-btn" data-preset="next-pickup">Next Pickup</button>
+          <button type="button" class="preset-btn" data-preset="tomorrow">Tomorrow</button>
+          <button type="button" class="preset-btn" data-preset="tue-holiday">Tue Holiday</button>
+          <button type="button" class="preset-btn" data-preset="after-2027">After 2027</button>
+        </div>
+      </div>
+
+      <button type="button" class="btn-primary" id="reset-live-btn">Reset to Live Today</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const PICKUP_DATES = [
+        '2027-01-04', '2027-01-19',
+        '2027-02-01', '2027-02-15',
+        '2027-03-02', '2027-03-15', '2027-03-29',
+        '2027-04-12', '2027-04-26',
+        '2027-05-10', '2027-05-24',
+        '2027-06-07', '2027-06-21',
+        '2027-07-06', '2027-07-19',
+        '2027-08-02', '2027-08-16', '2027-08-30',
+        '2027-09-13', '2027-09-27',
+        '2027-10-12', '2027-10-25',
+        '2027-11-08', '2027-11-22',
+        '2027-12-06', '2027-12-20'
+      ];
+
+      const fmtWeekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
+      const fmtMonthDay = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' });
+      const fmtYear = new Intl.DateTimeFormat('en-US', { year: 'numeric' });
+      const fmtFullDate = new Intl.DateTimeFormat('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric'
+      });
+      const fmtShortOption = new Intl.DateTimeFormat('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      });
+
+      const els = {
+        themeColorMeta: document.getElementById('theme-color-meta'),
+        appManifest: document.getElementById('app-manifest'),
+        todayWeekday: document.getElementById('today-weekday'),
+        todayMonthDay: document.getElementById('today-month-day'),
+        todayYear: document.getElementById('today-year'),
+        simulatedHint: document.getElementById('simulated-hint'),
+        pickupCard: document.getElementById('pickup-card'),
+        pickupLabel: document.getElementById('pickup-label'),
+        pickupDate: document.getElementById('pickup-date'),
+        pickupNote: document.getElementById('pickup-note'),
+        pickupCountdown: document.getElementById('pickup-countdown'),
+        testModeBtn: document.getElementById('test-mode-btn'),
+        quickResetBtn: document.getElementById('quick-reset-btn'),
+        testOverlay: document.getElementById('test-overlay'),
+        testSheet: document.getElementById('test-sheet'),
+        closeTestBtn: document.getElementById('close-test-btn'),
+        testDateInput: document.getElementById('test-date-input'),
+        testPickupSelect: document.getElementById('test-pickup-select'),
+        resetLiveBtn: document.getElementById('reset-live-btn'),
+        presetButtons: Array.from(document.querySelectorAll('.preset-btn'))
+      };
+
+      let simulatedYMD = null;
+      let lastRenderedLiveYMD = null;
+
+      function parseLocalDate(ymd) {
+        const parts = ymd.split('-');
+        return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      }
+
+      function toYMD(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + d;
+      }
+
+      function getLiveToday() {
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      }
+
+      function diffCalendarDays(fromLocal, toLocal) {
+        const utcFrom = Date.UTC(fromLocal.getFullYear(), fromLocal.getMonth(), fromLocal.getDate());
+        const utcTo = Date.UTC(toLocal.getFullYear(), toLocal.getMonth(), toLocal.getDate());
+        return Math.round((utcTo - utcFrom) / 86400000);
+      }
+
+      function addDaysLocal(localDate, days) {
+        return new Date(localDate.getFullYear(), localDate.getMonth(), localDate.getDate() + days);
+      }
+
+      function setupPwaManifest() {
+        try {
+          const iconUrl = new URL('assets/icon.png', window.location.href).href;
+          const manifest = {
+            name: '2027 Trash & Recycling Pickup',
+            short_name: 'Pickup Day',
+            start_url: new URL('.', window.location.href).href,
+            display: 'standalone',
+            background_color: '#0A0D0C',
+            theme_color: '#0A0D0C',
+            icons: [
+              {
+                src: iconUrl,
+                sizes: '180x180',
+                type: 'image/png'
+              }
+            ]
+          };
+          els.appManifest.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+        } catch (err) {
+          // Ignore manifest resolution errors on non-standard origins
+        }
+      }
+
+      function findNextPickup(fromYMD) {
+        for (let i = 0; i < PICKUP_DATES.length; i += 1) {
+          if (PICKUP_DATES[i] >= fromYMD) {
+            return PICKUP_DATES[i];
+          }
+        }
+        return null;
+      }
+
+      function findNextTuesdayPickup(fromYMD) {
+        let firstTuesday = null;
+        for (let i = 0; i < PICKUP_DATES.length; i += 1) {
+          const ymd = PICKUP_DATES[i];
+          if (parseLocalDate(ymd).getDay() === 2) {
+            if (!firstTuesday) {
+              firstTuesday = ymd;
+            }
+            if (ymd >= fromYMD) {
+              return ymd;
+            }
+          }
+        }
+        return firstTuesday || '2027-01-19';
+      }
+
+      function populatePickupSelect() {
+        PICKUP_DATES.forEach(function (ymd) {
+          const d = parseLocalDate(ymd);
+          const isTue = d.getDay() === 2;
+          const opt = document.createElement('option');
+          opt.value = ymd;
+          opt.textContent = fmtShortOption.format(d) + (isTue ? ' (Holiday Shift)' : '');
+          els.testPickupSelect.appendChild(opt);
+        });
+      }
+
+      function getPresetDates() {
+        const liveYMD = toYMD(getLiveToday());
+        const nextYMD = findNextPickup(liveYMD) || PICKUP_DATES[0];
+        const tomorrowYMD = toYMD(addDaysLocal(parseLocalDate(nextYMD), -1));
+        const tueHolidayYMD = findNextTuesdayPickup(liveYMD);
+        return {
+          'next-pickup': nextYMD,
+          'tomorrow': tomorrowYMD,
+          'tue-holiday': tueHolidayYMD,
+          'after-2027': '2027-12-21'
+        };
+      }
+
+      function syncTestControls(activeYMD) {
+        els.testDateInput.value = activeYMD;
+        els.testPickupSelect.value = PICKUP_DATES.indexOf(activeYMD) !== -1 ? activeYMD : '';
+
+        const presets = getPresetDates();
+        els.presetButtons.forEach(function (btn) {
+          const key = btn.getAttribute('data-preset');
+          const isSelected = Boolean(simulatedYMD) && presets[key] === activeYMD;
+          btn.classList.toggle('is-selected', isSelected);
+        });
+      }
+
+      function render() {
+        const liveToday = getLiveToday();
+        const liveYMD = toYMD(liveToday);
+        lastRenderedLiveYMD = liveYMD;
+
+        const isSimulated = Boolean(simulatedYMD);
+        const activeDate = isSimulated ? parseLocalDate(simulatedYMD) : liveToday;
+        const activeYMD = toYMD(activeDate);
+
+        els.todayWeekday.textContent = fmtWeekday.format(activeDate);
+        els.todayMonthDay.textContent = fmtMonthDay.format(activeDate);
+        els.todayYear.textContent = fmtYear.format(activeDate);
+
+        els.simulatedHint.hidden = !isSimulated;
+        els.quickResetBtn.hidden = !isSimulated;
+        els.testModeBtn.classList.toggle('is-active', isSimulated);
+
+        const nextYMD = findNextPickup(activeYMD);
+        els.pickupCard.classList.remove('is-pickup-day', 'is-tomorrow');
+
+        if (!nextYMD) {
+          els.pickupLabel.textContent = '2027 SCHEDULE COMPLETE';
+          els.pickupDate.textContent = 'No remaining 2027 pickups';
+          els.pickupNote.textContent = 'Update the schedule for 2028 pickup dates.';
+          els.pickupNote.hidden = false;
+          els.pickupCountdown.hidden = true;
+          els.themeColorMeta.setAttribute('content', '#0A0D0C');
+        } else {
+          const nextDate = parseLocalDate(nextYMD);
+          const daysUntil = diffCalendarDays(activeDate, nextDate);
+          const isTuesday = nextDate.getDay() === 2;
+
+          els.pickupDate.textContent = fmtFullDate.format(nextDate);
+
+          if (daysUntil === 0) {
+            els.pickupCard.classList.add('is-pickup-day');
+            els.pickupLabel.textContent = 'PICKUP DAY \u2014 TODAY!';
+            els.pickupNote.textContent = isTuesday
+              ? 'Holiday shift \u2014 Tuesday pickup'
+              : 'Have your cart at the curb.';
+            els.pickupNote.hidden = false;
+            els.pickupCountdown.textContent = 'Today';
+            els.pickupCountdown.hidden = false;
+            els.themeColorMeta.setAttribute('content', '#22C55E');
+          } else if (daysUntil === 1) {
+            els.pickupCard.classList.add('is-tomorrow');
+            els.pickupLabel.textContent = 'PUT CART OUT TONIGHT';
+            els.pickupNote.textContent = isTuesday
+              ? 'Put cart out tonight \u2014 Holiday shift (Tuesday pickup)'
+              : 'Put cart out tonight \u2014 pickup is tomorrow morning';
+            els.pickupNote.hidden = false;
+            els.pickupCountdown.textContent = 'Tomorrow';
+            els.pickupCountdown.hidden = false;
+            els.themeColorMeta.setAttribute('content', '#0A0D0C');
+          } else {
+            els.pickupLabel.textContent = 'NEXT PICKUP';
+            if (isTuesday) {
+              els.pickupNote.textContent = 'Holiday shift \u2014 Tuesday pickup';
+              els.pickupNote.hidden = false;
+            } else {
+              els.pickupNote.hidden = true;
+            }
+            els.pickupCountdown.textContent = 'In ' + daysUntil + ' days';
+            els.pickupCountdown.hidden = false;
+            els.themeColorMeta.setAttribute('content', '#0A0D0C');
+          }
+        }
+
+        syncTestControls(activeYMD);
+      }
+
+      function openTestOverlay() {
+        els.testOverlay.hidden = false;
+        els.closeTestBtn.focus();
+      }
+
+      function closeTestOverlay() {
+        els.testOverlay.hidden = true;
+        els.testModeBtn.focus();
+      }
+
+      function resetToLiveToday() {
+        simulatedYMD = null;
+        render();
+      }
+
+      els.testModeBtn.addEventListener('click', openTestOverlay);
+      els.closeTestBtn.addEventListener('click', closeTestOverlay);
+
+      els.testOverlay.addEventListener('click', function (event) {
+        if (event.target === els.testOverlay) {
+          closeTestOverlay();
+        }
+      });
+
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && !els.testOverlay.hidden) {
+          closeTestOverlay();
+        }
+      });
+
+      function handleDateInputChange() {
+        const val = els.testDateInput.value;
+        if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+          simulatedYMD = val;
+          render();
+        }
+      }
+
+      els.testDateInput.addEventListener('change', handleDateInputChange);
+      els.testDateInput.addEventListener('input', handleDateInputChange);
+
+      els.testPickupSelect.addEventListener('change', function () {
+        if (els.testPickupSelect.value) {
+          simulatedYMD = els.testPickupSelect.value;
+          render();
+        }
+      });
+
+      els.presetButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const key = btn.getAttribute('data-preset');
+          const presets = getPresetDates();
+          if (presets[key]) {
+            simulatedYMD = presets[key];
+            render();
+          }
+        });
+      });
+
+      els.resetLiveBtn.addEventListener('click', resetToLiveToday);
+      els.quickResetBtn.addEventListener('click', resetToLiveToday);
+
+      function checkMidnightRollover() {
+        if (!simulatedYMD && toYMD(getLiveToday()) !== lastRenderedLiveYMD) {
+          render();
+        }
+      }
+
+      window.setInterval(checkMidnightRollover, 30000);
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+          checkMidnightRollover();
+        }
+      });
+
+      setupPwaManifest();
+      populatePickupSelect();
+      render();
+    })();
+  </script>
+</body>
+</html>
